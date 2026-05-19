@@ -1,6 +1,6 @@
 {
   "name": "desktop-clock",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "网络时间同步桌面时钟 - 毫秒精度 · IP时区定位 · 农历显示",
   "main": "main.js",
   "author": "Desktop Clock",

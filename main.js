@@ -1,9 +1,10 @@
-const { app, BrowserWindow, Tray, Menu, globalShortcut, nativeImage, ipcMain } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, nativeImage, ipcMain, Notification } = require('electron');
 const path = require('path');
 
 let win = null;
 let tray = null;
 let alwaysOnTop = false;
+let lastChimeHour = -1;  // prevent duplicate hourly chimes
 
 function createWindow() {
   win = new BrowserWindow({
@@ -95,9 +96,54 @@ ipcMain.on('close-window', () => {
   app.quit();
 });
 
+// ── Hourly chime (system notification) ─────────────
+function getChimeText() {
+  const now = new Date();
+  const h = now.getHours();
+  const m = now.getMinutes();
+
+  let label;
+  if (h === 0) label = '午夜12点';
+  else if (h < 6) label = '凌晨' + h + '点';
+  else if (h < 9) label = '早上' + h + '点';
+  else if (h < 12) label = '上午' + (h === 0 ? 12 : h) + '点';
+  else if (h === 12) label = '中午12点';
+  else if (h < 18) label = '下午' + (h - 12) + '点';
+  else label = '晚上' + (h - 12) + '点';
+
+  return `🕐 现在是${label}整`;
+}
+
+function startChime() {
+  setInterval(() => {
+    const now = new Date();
+    const h = now.getHours();
+    const m = now.getMinutes();
+    const s = now.getSeconds();
+
+    // Fire notification at exactly xx:00:00 of each hour
+    if (m === 0 && s === 0 && h !== lastChimeHour) {
+      lastChimeHour = h;
+      const n = new Notification({
+        title: '桌面时钟 · 整点报时',
+        body: getChimeText(),
+        silent: false,
+        urgency: 'normal',
+      });
+      n.show();
+    }
+
+    // Reset at xx:00:01 to allow next hour
+    if (m === 0 && s === 1) {
+      // keep lastChimeHour as-is for guard; will update next hour
+    }
+  }, 1000);
+}
+
 app.whenReady().then(() => {
   createWindow();
   createTray();
+  startChime();
 
   globalShortcut.register('CommandOrControl+Shift+T', () => {
     if (win) win.isVisible() ? win.hide() : win.show();
