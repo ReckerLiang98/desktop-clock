@@ -92,6 +92,10 @@ ipcMain.on('toggle-always-on-top', () => {
   updateTrayMenu();
 });
 
+ipcMain.on('hide-window', () => {
+  if (win) win.hide();
+});
+
 ipcMain.on('close-window', () => {
   app.quit();
 });

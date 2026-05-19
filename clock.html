@@ -294,6 +294,69 @@
     letter-spacing: 0.5px;
     -webkit-app-region: no-drag;
   }
+
+  /* ── Close dialog overlay ─────────────────── */
+  .overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    z-index: 999;
+    justify-content: center;
+    align-items: center;
+    -webkit-app-region: no-drag;
+  }
+  .overlay.show { display: flex; }
+
+  .dialog {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px 32px 22px;
+    text-align: center;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.5);
+    min-width: 300px;
+  }
+
+  .dialog-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 18px;
+  }
+
+  .dialog-btns {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .dialog-btn {
+    padding: 8px 22px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .dialog-btn:hover { background: var(--border); color: var(--text); }
+  .dialog-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .dialog-btn.primary:hover { opacity: 0.85; }
+
+  .dialog-check {
+    margin-top: 16px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .dialog-check input { accent-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -342,6 +405,20 @@
   </div>
 
   <div class="hint">拖动顶部移动 · F=12/24h · T=主题 · R=同步</div>
+</div>
+
+<!-- Close dialog -->
+<div class="overlay" id="closeOverlay">
+  <div class="dialog">
+    <div class="dialog-title">关闭桌面时钟</div>
+    <div class="dialog-btns">
+      <button class="dialog-btn" onclick="hideToTray()">后台运行</button>
+      <button class="dialog-btn primary" onclick="quitApp()">退出应用</button>
+    </div>
+    <label class="dialog-check">
+      <input type="checkbox" id="chkNoPrompt"> 不再弹窗
+    </label>
+  </div>
 </div>
 
 <script>
@@ -784,7 +861,40 @@ function minimize() {
 }
 
 function closeApp() {
+  // Check if user previously chose "don't ask again"
+  const saved = localStorage.getItem('clock_close_action');
+  if (saved === 'quit') {
+    quitApp();
+    return;
+  }
+  if (saved === 'tray') {
+    hideToTray();
+    return;
+  }
+  // Show the dialog
+  $('closeOverlay').classList.add('show');
+  $('chkNoPrompt').checked = false;
+}
+
+function hideToTray() {
+  $('closeOverlay').classList.remove('show');
+  if ($('chkNoPrompt').checked) {
+    localStorage.setItem('clock_close_action', 'tray');
+  }
+  if (window.electronAPI) window.electronAPI.hideWindow();
+}
+
+function quitApp() {
+  $('closeOverlay').classList.remove('show');
+  if ($('chkNoPrompt').checked) {
+    localStorage.setItem('clock_close_action', 'quit');
+  }
   if (window.electronAPI) window.electronAPI.closeWindow();
+}
+
+// Reset close preference (accessible from console or future settings)
+function resetClosePref() {
+  localStorage.removeItem('clock_close_action');
 }
 
 // Keyboard shortcuts
