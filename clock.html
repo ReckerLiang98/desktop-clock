@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>桌面时钟</title>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --text: #e1e4e8;
+    --text-secondary: #6e7681;
+    --accent: #79c0ff;
+    --glow: rgba(121, 192, 255, 0.35);
+    --card-bg: #0d1117;
+    --border: #21262d;
+    --shadow: 0 12px 48px rgba(0,0,0,0.6);
+    --sync-ok: #3fb950;
+    --sync-bad: #f85149;
+    --hover-bg: rgba(255,255,255,0.06);
+    --close-hover: #e5534b;
+  }
+
+  :root.light {
+    --bg: #f0f2f5;
+    --text: #1f2328;
+    --text-secondary: #656d76;
+    --accent: #0550ae;
+    --glow: rgba(5, 80, 174, 0.15);
+    --card-bg: #ffffff;
+    --border: #d0d7de;
+    --shadow: 0 12px 48px rgba(0,0,0,0.1);
+    --sync-ok: #1a7f37;
+    --sync-bad: #cf222e;
+    --hover-bg: rgba(0,0,0,0.04);
+    --close-hover: #e5534b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    overflow: hidden;
+    height: 100%;
+  }
+
+  body {
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    transition: background 0.3s;
+    cursor: default;
+    -webkit-app-region: drag;
+  }
+
+  /* ── Title bar ───────────────────────────── */
+  .title-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+    -webkit-app-region: drag;
+    z-index: 10;
+  }
+
+  .title-label {
+    font-size: 11px;
+    color: var(--text-secondary);
+    opacity: 0.5;
+    letter-spacing: 1px;
+    padding-left: 8px;
+  }
+
+  .win-btns {
+    display: flex;
+    gap: 2px;
+    -webkit-app-region: no-drag;
+  }
+
+  .win-btn {
+    width: 36px;
+    height: 26px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: background 0.15s;
+    font-family: 'Segoe UI', sans-serif;
+    line-height: 1;
+  }
+
+  .win-btn:hover { background: var(--hover-bg); color: var(--text); }
+  .win-btn.close:hover { background: var(--close-hover); color: #fff; }
+
+  /* ── Main container ──────────────────────── */
+  .container {
+    text-align: center;
+    padding: 24px 48px 32px;
+    background: var(--card-bg);
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    transition: background 0.3s, border-color 0.3s, box-shadow 0.3s;
+    -webkit-app-region: no-drag;
+  }
+
+  .time-row { white-space: nowrap; }
+
+  .time {
+    font-size: 80px;
+    font-weight: 200;
+    letter-spacing: 4px;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', 'Microsoft YaHei', monospace;
+    color: var(--accent);
+    text-shadow: 0 0 80px var(--glow);
+    line-height: 1;
+  }
+
+  .ms {
+    font-size: 24px;
+    font-weight: 300;
+    color: var(--accent);
+    opacity: 0.65;
+    margin-left: 2px;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+    letter-spacing: 2px;
+  }
+
+  .ampm {
+    font-size: 28px;
+    font-weight: 500;
+    color: var(--accent);
+    margin-right: 8px;
+    letter-spacing: 2px;
+    opacity: 0.75;
+    vertical-align: middle;
+  }
+
+  .colon { animation: blink 1s step-end infinite; }
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+  }
+
+  /* ── Date info ───────────────────────────── */
+  .date-block { margin-top: 10px; position: relative; }
+
+  .date {
+    font-size: 17px;
+    color: var(--text-secondary);
+    letter-spacing: 2px;
+  }
+
+  .weekday {
+    font-size: 14px;
+    color: var(--text);
+    margin-top: 2px;
+    font-weight: 500;
+    letter-spacing: 1px;
+  }
+
+  .lunar {
+    font-size: 14px;
+    color: #f0a060;
+    margin-top: 4px;
+    letter-spacing: 1px;
+    font-weight: 500;
+  }
+
+  .tz {
+    font-size: 11px;
+    color: var(--text-secondary);
+    opacity: 0.55;
+    margin-top: 2px;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .tz:hover { opacity: 0.85; }
+
+  .tz-menu {
+    display: none;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: calc(100% + 4px);
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 0;
+    min-width: 240px;
+    max-height: 300px;
+    overflow-y: auto;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    z-index: 100;
+    text-align: left;
+    -webkit-app-region: no-drag;
+  }
+
+  .tz-opt {
+    padding: 6px 14px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.1s;
+    white-space: nowrap;
+  }
+  .tz-opt:hover { background: var(--hover-bg); color: var(--text); }
+
+  .divider {
+    width: 50px;
+    height: 2px;
+    background: var(--accent);
+    margin: 16px auto;
+    border-radius: 1px;
+    opacity: 0.5;
+  }
+
+  /* ── Sync bar ────────────────────────────── */
+  .sync-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+    -webkit-app-region: no-drag;
+  }
+
+  .sync-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    transition: background 0.3s;
+  }
+  .sync-dot.ok { background: var(--sync-ok); box-shadow: 0 0 6px var(--sync-ok); }
+  .sync-dot.bad { background: var(--sync-bad); box-shadow: 0 0 6px var(--sync-bad); }
+  .sync-dot.syncing { background: #d29922; box-shadow: 0 0 6px #d29922; animation: pulse-dot 0.6s ease-in-out infinite; }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── Toolbar ─────────────────────────────── */
+  .toolbar {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    -webkit-app-region: no-drag;
+  }
+
+  .btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    min-width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    transition: all 0.15s;
+    gap: 4px;
+    font-family: inherit;
+  }
+  .btn:hover { background: var(--border); color: var(--text); border-color: var(--text-secondary); }
+  .btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .hint {
+    margin-top: 12px;
+    font-size: 10px;
+    color: var(--text-secondary);
+    opacity: 0.45;
+    letter-spacing: 0.5px;
+    -webkit-app-region: no-drag;
+  }
+</style>
+</head>
+<body>
+
+<!-- Title bar -->
+<div class="title-bar">
+  <span class="title-label">桌面时钟</span>
+  <div class="win-btns">
+    <button class="win-btn" onclick="minimize()" title="最小化">─</button>
+    <button class="win-btn close" onclick="closeApp()" title="关闭">✕</button>
+  </div>
+</div>
+
+<!-- Main content -->
+<div class="container">
+  <div class="sync-bar">
+    <span class="sync-dot syncing" id="syncDot"></span>
+    <span id="syncLabel">正在同步网络时间…</span>
+    <span style="opacity:0.5" id="offsetDisplay"></span>
+    <span style="opacity:0.45;margin-left:8px" id="ipDisplay"></span>
+  </div>
+
+  <div class="time-row">
+    <span class="ampm" id="ampm"></span>
+    <span class="time">
+      <span id="h">00</span><span class="colon">:</span><span id="m">00</span><span id="sColon" class="colon">:</span><span id="s">00</span>
+    </span>
+    <span class="ms" id="ms">.000</span>
+  </div>
+
+  <div class="date-block">
+    <div class="date" id="date">—</div>
+    <div class="weekday" id="wd">—</div>
+    <div class="lunar" id="lunar">—</div>
+    <div class="tz" id="tz" onclick="toggleTZMenu()" title="点击切换时区">—</div>
+    <div class="tz-menu" id="tzMenu"></div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="toolbar">
+    <button class="btn" id="btnFmt" title="12/24小时制 (F)" onclick="toggleFmt()">12h</button>
+    <button class="btn" id="btnTheme" title="深色/浅色 (T)" onclick="toggleTheme()">◐</button>
+    <button class="btn" id="btnSync" title="同步网络时间 (R)" onclick="syncTime()">🔄</button>
+    <button class="btn" id="btnTop" title="切换置顶" onclick="toggleTop()">📌</button>
+  </div>
+
+  <div class="hint">拖动顶部移动 · F=12/24h · T=主题 · R=同步</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  Lunar Calendar (农历) — 1900–2100
+// ═══════════════════════════════════════════════════════
+// Encoding per year: bits 0-3 = leap month number (0=none)
+// bits 4-15 = month info (1=30d big, 0=29d small, bit4=month1..bit15=month12)
+// bit 16 = leap month days (1=30d, 0=29d) if leap exists
+
+const LUNAR_DATA = [
+  0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2,
+  0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977,
+  0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970,
+  0x06566,0x0d4a0,0x0ea50,0x16a95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950,
+  0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557,
+  0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0,
+  0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0,
+  0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6,
+  0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570,
+  0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x05ac0,0x0ab60,0x096d5,0x092e0,
+  0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5,
+  0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930,
+  0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530,
+  0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45,
+  0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0,
+  0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0,
+  0x092e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4,
+  0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0,
+  0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160,
+  0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a4d0,0x0d150,0x0f252,
+  0x0d520
+];
+
+const LUNAR_MONTH_NAMES = ['正','二','三','四','五','六','七','八','九','十','冬','腊'];
+const LUNAR_DAY_NAMES = [
+  '','初一','初二','初三','初四','初五','初六','初七','初八','初九','初十',
+  '十一','十二','十三','十四','十五','十六','十七','十八','十九','二十',
+  '廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'
+];
+const TIANGAN = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
+const DIZHI = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+const SHENGXIAO = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+
+function leapMonthOf(year) {
+  return LUNAR_DATA[year - 1900] & 0xf;
+}
+
+function leapDaysOf(year) {
+  if (leapMonthOf(year)) {
+    return (LUNAR_DATA[year - 1900] & 0x10000) ? 30 : 29;
+  }
+  return 0;
+}
+
+function monthDaysOf(year, month) {
+  // month: 1-12 (normal), or 13 if leap month exists and we're in it
+  // But this function handles 1-12 and returns 29 or 30
+  return (LUNAR_DATA[year - 1900] & (0x10000 >> month)) ? 30 : 29;
+}
+
+function daysInLunarYear(year) {
+  let total = 0;
+  const info = LUNAR_DATA[year - 1900];
+  // Sum months 1-12
+  for (let m = 0; m < 12; m++) {
+    total += (info & (0x10000 >> m)) ? 30 : 29;
+  }
+  // Add leap month if exists
+  total += leapDaysOf(year);
+  return total;
+}
+
+// Days from 1900-01-31 (lunar 1900-01-01) to the start of the given lunar year
+function daysToLunarYear(year) {
+  let days = 0;
+  for (let y = 1900; y < year; y++) {
+    days += daysInLunarYear(y);
+  }
+  return days;
+}
+
+// Convert solar date to lunar date
+// Returns { year, month, day, isLeap, yearName, monthName, dayName }
+function solarToLunar(solarYear, solarMonth, solarDay) {
+  // Days from 1900-01-31 to the solar date
+  // 1900-01-31 = solar date of lunar 1900-01-01
+  const baseDate = new Date(1900, 0, 31);
+  const targetDate = new Date(solarYear, solarMonth - 1, solarDay);
+  let offset = Math.round((targetDate - baseDate) / 86400000);
+
+  // Find the lunar year
+  let lYear = 1900;
+  let daysInYear;
+  while (lYear < 2101) {
+    daysInYear = daysInLunarYear(lYear);
+    if (offset < daysInYear) break;
+    offset -= daysInYear;
+    lYear++;
+  }
+
+  if (lYear > 2100) return null;
+
+  const leap = leapMonthOf(lYear);
+  let isLeap = false;
+
+  // Walk through months
+  let lMonth = 1;
+  let lDay;
+  const info = LUNAR_DATA[lYear - 1900];
+
+  for (let m = 1; m <= 12; m++) {
+    const mDays = (info & (0x10000 >> (m - 1))) ? 30 : 29;
+
+    if (offset < mDays) {
+      lDay = offset + 1;
+      lMonth = m;
+      isLeap = false;
+      break;
+    }
+    offset -= mDays;
+
+    // Check leap month
+    if (leap && m === leap) {
+      const leapD = leapDaysOf(lYear);
+      if (offset < leapD) {
+        lDay = offset + 1;
+        lMonth = m;
+        isLeap = true;
+        break;
+      }
+      offset -= leapD;
+    }
+  }
+
+  if (!lDay) lDay = offset + 1;
+
+  const yearName = TIANGAN[(lYear - 4) % 10] + DIZHI[(lYear - 4) % 12];
+  const monthName = (isLeap ? '闰' : '') + LUNAR_MONTH_NAMES[lMonth - 1] + '月';
+  const dayName = LUNAR_DAY_NAMES[lDay];
+
+  return {
+    year: lYear, month: lMonth, day: lDay, isLeap,
+    yearName, monthName, dayName,
+    shengxiao: SHENGXIAO[(lYear - 4) % 12]
+  };
+}
+
+// ═══════════════════════════════════════════════════════
+//  Clock State
+// ═══════════════════════════════════════════════════════
+let is24 = true;
+let isLight = false;
+let timeOffset = 0;       // ms: skew between local clock and real UTC
+let offsetRTT = 0;
+let synced = false;
+let syncFailures = 0;
+let topEnabled = false;
+let clientIp = '';
+const SYNC_INTERVAL = 10 * 60 * 1000;
+
+// Timezone: detected from IP, or manually overridden
+// { name, offset (seconds), tz, abbr }
+let tzCurrent = null;
+let tzManual = false;  // true if user manually overrode
+
+const $ = id => document.getElementById(id);
+
+// ── Timezone list (for manual override) ────────────
+const TZ_LIST = [
+  { name: '中国 (北京)', tz: 'Asia/Shanghai',   offset: 28800 },
+  { name: '日本 (东京)', tz: 'Asia/Tokyo',       offset: 32400 },
+  { name: '韩国 (首尔)', tz: 'Asia/Seoul',       offset: 32400 },
+  { name: '新加坡',      tz: 'Asia/Singapore',   offset: 28800 },
+  { name: '香港',        tz: 'Asia/Hong_Kong',   offset: 28800 },
+  { name: '台北',        tz: 'Asia/Taipei',      offset: 28800 },
+  { name: '曼谷',        tz: 'Asia/Bangkok',     offset: 25200 },
+  { name: '印度 (孟买)',  tz: 'Asia/Kolkata',    offset: 19800 },
+  { name: '迪拜',        tz: 'Asia/Dubai',       offset: 14400 },
+  { name: '莫斯科',      tz: 'Europe/Moscow',    offset: 10800 },
+  { name: '伦敦',        tz: 'Europe/London',    offset: 3600  },
+  { name: '巴黎',        tz: 'Europe/Paris',     offset: 7200  },
+  { name: '纽约',        tz: 'America/New_York', offset: -14400},
+  { name: '芝加哥',      tz: 'America/Chicago',  offset: -18000},
+  { name: '洛杉矶',      tz: 'America/Los_Angeles', offset: -25200},
+  { name: '悉尼',        tz: 'Australia/Sydney', offset: 36000 },
+  { name: '奥克兰',      tz: 'Pacific/Auckland', offset: 43200 },
+];
+
+function formatOffset(sec) {
+  const sign = sec >= 0 ? '+' : '-';
+  const hh = String(Math.floor(Math.abs(sec) / 3600)).padStart(2, '0');
+  const mm = String((Math.abs(sec) % 3600) / 60).padStart(2, '0');
+  return `UTC${sign}${hh}:${mm}`;
+}
+
+function getSystemTZ() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone; }
+  catch (_) { return 'Local'; }
+}
+
+// Load saved manual override
+function initTZ() {
+  const saved = localStorage.getItem('clock_tz_manual');
+  if (saved !== null) {
+    const data = JSON.parse(saved);
+    tzCurrent = data;
+    tzManual = true;
+  }
+  // Otherwise, wait for syncTime() to detect from IP
+  updateTZDisplay();
+}
+
+function setTZManual(offset, name, tz) {
+  tzCurrent = { name, offset, tz };
+  tzManual = true;
+  localStorage.setItem('clock_tz_manual', JSON.stringify(tzCurrent));
+  updateTZDisplay();
+  closeTZMenu();
+}
+
+function clearTZManual() {
+  tzManual = false;
+  localStorage.removeItem('clock_tz_manual');
+  // Will be re-detected on next sync
+  updateTZDisplay();
+  closeTZMenu();
+}
+
+function updateTZDisplay() {
+  if (tzCurrent) {
+    const tag = tzManual ? ' [手动]' : ' [IP]';
+    $('tz').textContent = `时区: ${tzCurrent.name} (${formatOffset(tzCurrent.offset)})${tag} ← 点击切换`;
+  } else {
+    $('tz').textContent = '时区: 正在通过IP检测…';
+  }
+}
+
+let tzMenuOpen = false;
+function toggleTZMenu() {
+  tzMenuOpen ? closeTZMenu() : openTZMenu();
+}
+
+function openTZMenu() {
+  tzMenuOpen = true;
+  const curOff = tzCurrent ? tzCurrent.offset : -999;
+  let html = '<div style="font-weight:600;padding:4px 10px 8px;color:var(--text)">选择时区</div>';
+  for (const tz of TZ_LIST) {
+    const sel = tz.offset === curOff ? ' style="color:var(--accent);font-weight:600"' : '';
+    html += `<div class="tz-opt"${sel} data-offset="${tz.offset}" data-name="${tz.name}" data-tz="${tz.tz}">${tz.name} · ${formatOffset(tz.offset)}</div>`;
+  }
+  html += '<div style="border-top:1px solid var(--border);margin:4px 0"></div>';
+  html += `<div class="tz-opt" data-action="auto" style="color:var(--accent)">🔄 IP自动检测 (${
+    tzCurrent && !tzManual ? tzCurrent.name : '待检测'
+  })</div>`;
+  $('tzMenu').innerHTML = html;
+  $('tzMenu').style.display = 'block';
+
+  $('tzMenu').querySelectorAll('.tz-opt').forEach(el => {
+    el.onclick = () => {
+      if (el.dataset.action === 'auto') {
+        clearTZManual();
+        syncTime(); // re-detect
+      } else {
+        setTZManual(parseInt(el.dataset.offset), el.dataset.name, el.dataset.tz);
+      }
+    };
+  });
+}
+
+function closeTZMenu() {
+  tzMenuOpen = false;
+  $('tzMenu').style.display = 'none';
+}
+
+document.addEventListener('click', (e) => {
+  if (tzMenuOpen && !e.target.closest('#tz') && !e.target.closest('#tzMenu')) {
+    closeTZMenu();
+  }
+});
+
+// ── Sync (IP geolocation + accurate time) ──────────
+function setSyncUI(status) {
+  const dot = $('syncDot');
+  dot.className = 'sync-dot';
+  if (status === 'ok') {
+    dot.classList.add('ok');
+    $('syncLabel').textContent = `已同步 · 偏差 ${timeOffset > 0 ? '+' : ''}${(timeOffset / 1000).toFixed(3)}s`;
+    $('offsetDisplay').textContent = `(RTT ${offsetRTT}ms)`;
+  } else if (status === 'bad') {
+    dot.classList.add('bad');
+    $('syncLabel').textContent = '同步失败 · 使用本地时间';
+    $('offsetDisplay').textContent = `(重试${syncFailures}次)`;
+  } else {
+    dot.classList.add('syncing');
+    $('syncLabel').textContent = '正在同步网络时间…';
+    $('offsetDisplay').textContent = '';
+  }
+  $('ipDisplay').textContent = clientIp ? `IP: ${clientIp}` : '';
+}
+
+async function syncTime() {
+  setSyncUI('syncing');
+
+  // Single API call: IP geolocation + accurate local time
+  // worldtimeapi.org/api/ip returns BOTH the timezone AND the exact
+  // datetime at the IP's physical location in a single response.
+  const endpoints = [
+    'https://worldtimeapi.org/api/ip',
+    'https://timeapi.io/api/Time/current/zone?timeZone=Asia/Shanghai',
+  ];
+
+  for (const url of endpoints) {
+    try {
+      const t0 = performance.now();
+      const resp = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(5000) });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      const t1 = performance.now();
+
+      // Extract server epoch (UTC seconds since 1970)
+      let serverEpochMs;
+      if (data.unixtime !== undefined) {
+        // unixtime is an integer UTC epoch in seconds
+        serverEpochMs = data.unixtime * 1000;
+      } else if (data.utc_datetime) {
+        serverEpochMs = new Date(data.utc_datetime).getTime();
+      } else if (data.dateTime) {
+        serverEpochMs = new Date(data.dateTime).getTime();
+        // timeapi.io returns local time in dateTime, convert to UTC
+        if (data.utc_offset) {
+          const m = data.utc_offset.match(/([+-]\d{2}):(\d{2})/);
+          if (m) {
+            const offMs = (parseInt(m[1]) * 60 + parseInt(m[2])) * 60 * 1000;
+            serverEpochMs -= offMs; // convert local back to UTC
+          }
+        }
+      } else {
+        continue;
+      }
+
+      // Capture public IP
+      if (data.client_ip) clientIp = data.client_ip;
+
+      const rtt = Math.round(t1 - t0);
+      timeOffset = (serverEpochMs + rtt / 2) - Date.now();
+      offsetRTT = rtt;
+
+      // Detect timezone from IP (only if user hasn't manually overridden)
+      if (!tzManual && data.raw_offset !== undefined && data.timezone) {
+        const h = Math.floor(data.raw_offset / 3600);
+        const m = Math.abs(data.raw_offset % 3600) / 60;
+        const city = (data.timezone || '').split('/').pop().replace('_', ' ');
+        const abbr = data.abbreviation || '';
+        tzCurrent = {
+          name: city + ' (UTC' + (h >= 0 ? '+' : '') + h + (m ? ':' + String(m).padStart(2, '0') : '') + ') ' + abbr,
+          offset: data.raw_offset,
+          tz: data.timezone,
+          abbr: data.abbreviation || ''
+        };
+        updateTZDisplay();
+      }
+
+      synced = true;
+      syncFailures = 0;
+      setSyncUI('ok');
+      return;
+    } catch (_) {}
+  }
+
+  syncFailures++;
+  if (!synced) timeOffset = 0;
+  // If we never got a timezone, fall back to system
+  if (!tzCurrent) {
+    tzCurrent = { name: getSystemTZ(), offset: -new Date().getTimezoneOffset() * 60, tz: getSystemTZ(), abbr: '' };
+    updateTZDisplay();
+  }
+  setSyncUI(synced ? 'ok' : 'bad');
+}
+
+// ── Display ───────────────────────────────────────
+function tick() {
+  const correctedUTC = Date.now() + timeOffset;
+
+  // Apply current timezone offset to get local time
+  const offsetSec = tzCurrent ? tzCurrent.offset : (-new Date().getTimezoneOffset() * 60);
+  const localMs = correctedUTC + offsetSec * 1000;
+  const d = new Date(localMs);
+
+  let h = d.getUTCHours(), m = d.getUTCMinutes(), s = d.getUTCSeconds(), mi = d.getUTCMilliseconds();
+  if (!is24) {
+    $('ampm').textContent = h < 12 ? '上午' : '下午';
+    h = h % 12 || 12;
+  } else {
+    $('ampm').textContent = '';
+  }
+  $('h').textContent = String(h).padStart(2, '0');
+  $('m').textContent = String(m).padStart(2, '0');
+  $('s').textContent = String(s).padStart(2, '0');
+  $('ms').textContent = '.' + String(mi).padStart(3, '0');
+
+  $('date').textContent = `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
+  $('wd').textContent = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][d.getUTCDay()];
+
+  const lunar = solarToLunar(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  if (lunar) {
+    $('lunar').textContent =
+      `农历 ${lunar.yearName}年(${lunar.shengxiao}) ${lunar.monthName}${lunar.dayName}`;
+  }
+}
+
+function toggleFmt() {
+  is24 = !is24;
+  $('btnFmt').classList.toggle('on', !is24);
+  // Auto-resize window to fit content
+  requestAnimationFrame(() => {
+    const c = document.querySelector('.container');
+    const w = c.scrollWidth + 32;
+    const h = c.scrollHeight + 56;
+    if (window.electronAPI) window.electronAPI.resizeWindow(w, h);
+  });
+}
+
+function toggleTheme() {
+  isLight = !isLight;
+  document.documentElement.classList.toggle('light', isLight);
+  $('btnTheme').classList.toggle('on', isLight);
+}
+
+function toggleTop() {
+  topEnabled = !topEnabled;
+  $('btnTop').classList.toggle('on', topEnabled);
+  if (window.electronAPI) {
+    window.electronAPI.toggleAlwaysOnTop();
+  }
+}
+
+function minimize() {
+  if (window.electronAPI) window.electronAPI.minimizeWindow();
+}
+
+function closeApp() {
+  if (window.electronAPI) window.electronAPI.closeWindow();
+}
+
+// Keyboard shortcuts
+document.addEventListener('dblclick', toggleFmt);
+document.addEventListener('keydown', e => {
+  if (e.key === 'f' || e.key === 'F') toggleFmt();
+  if (e.key === 't' || e.key === 'T') toggleTheme();
+  if (e.key === 'r' || e.key === 'R') syncTime();
+});
+
+// Init
+initTZ();
+syncTime();
+tick();
+setInterval(tick, 33);
+setInterval(syncTime, SYNC_INTERVAL);
+</script>
+</body>
+</html>
